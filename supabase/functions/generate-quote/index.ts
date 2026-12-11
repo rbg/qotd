@@ -30,7 +30,15 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const SYSTEM = `You write one original, meaningful quote for a "quote of the day" page.
 It must be your own words: never quote, paraphrase or attribute to a real person.
 12 to 30 words, plain and memorable, no hashtags, no emoji.
-Reply with the quote text only, without quotation marks.`;
+Reply with the quote text only, without quotation marks.
+If recent quotes are listed, yours must differ from all of them in idea, imagery and opening words.`;
+
+// With no theme, the same prompt every time made models repeat themselves; a random theme varies it.
+const THEMES = [
+  "curiosity", "friendship", "patience", "courage", "failure", "craft", "rest", "kindness", "change", "home",
+  "learning", "time", "humor", "gratitude", "risk", "solitude", "teamwork", "the ocean", "gardens", "mornings",
+  "music", "maps", "weather", "cooking", "cities", "trees", "starting over", "listening", "small wins", "the night sky",
+];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -59,6 +67,12 @@ Deno.serve(async (req) => {
   if (error) return json({ error: "usage check failed" }, 500);
   if (!allowed) return json({ error: "The quote writer is out of quotes for today — come back tomorrow." }, 429);
 
+  // Newest quotes (in practice the latest generated ones) so the model avoids near-repeats.
+  const { data: recent } = await db.from("quotes").select("body").order("id", { ascending: false }).limit(8);
+  const avoid = (recent ?? []).map((r) => `- ${r.body}`).join("\n");
+  const prompt = `Theme: ${topic || THEMES[Math.floor(Math.random() * THEMES.length)]}` +
+    (avoid ? `\n\nRecent quotes (do not repeat or echo these):\n${avoid}` : "");
+
   const res = await fetch(OPPER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
@@ -68,7 +82,7 @@ Deno.serve(async (req) => {
       max_tokens: 4000,
       messages: [
         { role: "system", content: SYSTEM },
-        { role: "user", content: topic ? `Theme: ${topic}` : "Any theme you find worth saying today." },
+        { role: "user", content: prompt },
       ],
     }),
   });

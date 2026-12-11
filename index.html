@@ -47,6 +47,9 @@
   .heart { color: var(--accent); }
   .status { min-height: 1.5em; margin-top: 1rem; color: var(--muted); font-size: 14px; }
   .fading { opacity: 0; }
+  footer { margin-top: 3rem; color: var(--muted); font-size: 13px; }
+  footer a { color: inherit; text-underline-offset: 3px; }
+  footer a:hover { color: var(--accent); }
   .vote { margin-top: 3rem; }
   .vote header { display: flex; gap: .5rem; align-items: center; }
   .vote h2 { margin: 0 auto 0 0; font: 500 12px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
@@ -82,6 +85,7 @@
     </header>
     <ol id="list"></ol>
   </section>
+  <footer>Generated quotes powered by <a href="https://opper.ai" target="_blank" rel="noopener">Opper.ai</a></footer>
 </main>
 
 <script type="module">
