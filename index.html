@@ -46,6 +46,16 @@
   .heart { color: var(--accent); }
   .status { min-height: 1.5em; margin-top: 1rem; color: var(--muted); font-size: 14px; }
   .fading { opacity: 0; }
+  .vote { margin-top: 3rem; }
+  .vote header { display: flex; gap: .5rem; align-items: center; }
+  .vote h2 { margin: 0 auto 0 0; font: 500 12px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .vote button[aria-pressed="true"] { border-color: var(--accent); }
+  .vote ol { list-style: none; padding: 0; margin: 1rem 0 0; }
+  .vote li { display: flex; gap: 1rem; align-items: center; padding: .9rem 0; border-top: 1px solid var(--line); }
+  .vote li div { flex: 1; }
+  .vote q { font: italic 300 1.15rem/1.35 Fraunces, Georgia, serif; }
+  .vote small { display: block; color: var(--muted); margin-top: .25rem; }
+  .vote li button { min-width: 4.5rem; }
 </style>
 </head>
 <body>
@@ -62,6 +72,14 @@
     <button id="gen" class="primary">Write me one</button>
   </div>
   <div class="status" id="status" role="status"></div>
+  <section class="vote" aria-labelledby="vote-h">
+    <header>
+      <h2 id="vote-h">Vote for your favorites</h2>
+      <button id="tab-top" aria-pressed="true">Top 10</button>
+      <button id="tab-rand" aria-pressed="false">Shuffle</button>
+    </header>
+    <ol id="list"></ol>
+  </section>
 </main>
 
 <script type="module">
@@ -111,6 +129,58 @@
     localStorage.setItem("liked", today.day);
     $("likes").textContent = n;
   };
+
+  // Voting: one vote per quote per browser (localStorage); counts update live for everyone.
+  const voted = new Set(JSON.parse(localStorage.getItem("voted") ?? "[]"));
+  let mode = "top";
+  const loadList = async () => {
+    const { data, error } = mode === "top"
+      ? await sb.from("quotes").select("id, body, author, votes").order("votes", { ascending: false }).order("id").limit(10)
+      : await sb.rpc("random_quotes", { n: 10 });
+    if (error) return status("Couldn't load quotes to vote on.");
+    $("list").replaceChildren(...data.map((q) => {
+      const li = document.createElement("li");
+      const text = document.createElement("div");
+      const body = document.createElement("q");
+      const who = document.createElement("small");
+      const btn = document.createElement("button");
+      body.textContent = q.body;
+      who.textContent = q.author;
+      btn.dataset.id = q.id;
+      btn.textContent = `▲ ${q.votes}`;
+      btn.disabled = voted.has(q.id);
+      btn.setAttribute("aria-label", `Vote for: ${q.body}`);
+      text.append(body, who);
+      li.append(text, btn);
+      return li;
+    }));
+  };
+  const setMode = (m) => {
+    mode = m;
+    $("tab-top").setAttribute("aria-pressed", m === "top");
+    $("tab-rand").setAttribute("aria-pressed", m === "rand");
+    loadList();
+  };
+  $("tab-top").onclick = () => setMode("top");
+  $("tab-rand").onclick = () => setMode("rand");
+  $("list").onclick = async (e) => {
+    const btn = e.target.closest("button[data-id]");
+    if (!btn || btn.disabled) return;
+    const id = Number(btn.dataset.id);
+    btn.disabled = true;
+    const { data: n, error } = await sb.rpc("vote_quote", { qid: id });
+    if (error) { btn.disabled = false; return status("Vote didn't go through."); }
+    voted.add(id);
+    localStorage.setItem("voted", JSON.stringify([...voted]));
+    btn.textContent = `▲ ${n}`;
+  };
+  sb.channel("votes")
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "quotes" }, (p) => {
+      const btn = $("list").querySelector(`button[data-id="${p.new.id}"]`);
+      if (btn) btn.textContent = `▲ ${p.new.votes}`;
+    })
+    .subscribe();
+  loadList();
 
   $("back").onclick = () => today && show(today);
 
