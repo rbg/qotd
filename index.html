@@ -24,6 +24,7 @@
   }
   main { width: min(760px, 100%); }
   .date { color: var(--muted); letter-spacing: .14em; text-transform: uppercase; font-size: 12px; }
+  .here:not(:empty)::before { content: " · "; }
   figure { margin: 2.2rem 0 2.6rem; }
   blockquote {
     margin: 0; font: italic 300 clamp(1.8rem, 4.6vw, 3.2rem)/1.18 Fraunces, Georgia, serif;
@@ -68,7 +69,7 @@
 </head>
 <body>
 <main>
-  <div class="date" id="date"></div>
+  <div class="date"><span id="date"></span><span class="here" id="here" aria-live="polite"></span></div>
   <figure>
     <blockquote id="quote">Loading today's quote…</blockquote>
     <figcaption><span id="author"></span><span class="badge" id="badge" hidden>written by AI</span></figcaption>
@@ -115,6 +116,19 @@
 
   const $ = (id) => document.getElementById(id);
   const status = (t) => ($("status").textContent = t);
+
+  // Auth: every visitor gets an anonymous Supabase user (no email; kept in this browser),
+  // so the database can enforce one vote per quote and one like per day.
+  const { data: { session } } = await sb.auth.getSession();
+  const user = session?.user ?? (await sb.auth.signInAnonymously()).data.user;
+  if (!user) status("Couldn't sign you in, so voting and likes are off for now.");
+
+  // Presence: live count of people on the page (one per user, however many tabs).
+  const room = sb.channel("room", { config: { presence: { key: user?.id ?? crypto.randomUUID() } } });
+  room.on("presence", { event: "sync" }, () => {
+    const n = Object.keys(room.presenceState()).length;
+    $("here").textContent = n ? `${n} here now` : "";
+  }).subscribe((s) => s === "SUBSCRIBED" && room.track({}));
   let today = null;
 
   const show = ({ body, author }, ai = false) => {
@@ -153,10 +167,9 @@
   }
 
   $("like").onclick = async () => {
-    if (localStorage.getItem("liked") === today?.day) return status("You already loved this one today.");
     const { data: n, error } = await sb.rpc("like_today");
     if (error) return status("Like didn't go through.");
-    localStorage.setItem("liked", today.day);
+    if (n === null) return status("You already loved this one today.");
     $("likes").textContent = n;
   };
 
@@ -165,8 +178,9 @@
   if (admin && !localStorage.getItem("adminToken")) localStorage.setItem("adminToken", prompt("Admin token") ?? "");
   const adminToken = admin ? localStorage.getItem("adminToken") : null;
 
-  // Voting: one vote per quote per browser (localStorage); counts update live for everyone.
-  const voted = new Set(JSON.parse(localStorage.getItem("voted") ?? "[]"));
+  // Voting: one vote per quote per user (enforced by the database); counts update live for everyone.
+  const { data: mine } = user ? await sb.from("votes").select("quote_id") : { data: [] };
+  const voted = new Set((mine ?? []).map((v) => v.quote_id));
   let mode = "top";
   const loadList = async () => {
     const quotes = sb.from("quotes").select("id, body, author, votes");
@@ -229,7 +243,7 @@
     const { data: n, error } = await sb.rpc("vote_quote", { qid: id });
     if (error) { btn.disabled = false; return status("Vote didn't go through."); }
     voted.add(id);
-    localStorage.setItem("voted", JSON.stringify([...voted]));
+    if (n === null) return status("You already voted for that one.");
     btn.textContent = `▲ ${n}`;
   };
   sb.channel("votes")
