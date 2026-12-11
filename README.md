@@ -8,7 +8,7 @@ A single-page quote of the day on Supabase, with a "Write me one" button that as
 | New quote at 00:00 UTC (plus a lazy pick on first visit) | migration, `cron.schedule` | pg_cron |
 | Live ♥ counter for everyone on the page | `index.html` | Realtime |
 | Vote on any quote (Top 10 / Shuffle), counts live | `20261210010000_votes.sql`, `index.html` | RPC, Realtime |
-| Original quote from Claude (`claude-opus-5-5`, low effort, capped per day) | `supabase/functions/generate-quote/` | Edge Functions + secrets |
+| Original quote from Claude (`anthropic/claude-opus-5-5` via the Opper gateway, low effort, capped per day) | `supabase/functions/generate-quote/` | Edge Functions + secrets |
 | The page | `index.html` (no build step) | supabase-js from esm.sh |
 
 ## Run it locally (needs Docker)
@@ -19,10 +19,10 @@ supabase start            # prints API URL + anon key
 supabase db reset         # applies the migration + seed.sql
 ```
 
-Paste the printed anon key into `SUPABASE_ANON_KEY` in `index.html`. Then put your Anthropic key in a local env file and serve the function:
+Paste the printed anon key into `SUPABASE_ANON_KEY` in `index.html`. Then put your Opper API key (platform.opper.ai → Settings → API keys) in a local env file and serve the function:
 
 ```fish
-echo "ANTHROPIC_API_KEY=sk-ant-..." > supabase/functions/.env
+echo "OPPER_API_KEY=..." > supabase/functions/.env
 supabase functions serve generate-quote --env-file supabase/functions/.env
 ```
 
@@ -38,7 +38,7 @@ python3 -m http.server 8000; # then browse http://localhost:8000
 supabase link --project-ref <ref>
 supabase db push
 supabase db query < supabase/seed.sql   # or paste seed.sql into the SQL editor
-supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+supabase secrets set OPPER_API_KEY=...
 supabase functions deploy generate-quote
 ```
 
@@ -46,6 +46,7 @@ Then set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `index.html` to the hosted va
 
 ## Knobs
 
+- `OPPER_MODEL` (function secret, default `anthropic/claude-opus-5-5`): any model id from Opper's catalog.
 - `QOTD_DAILY_CAP` (function secret, default 300): the maximum number of Claude generations per UTC day for the whole site.
 - Claude's voice lives in `SYSTEM` in `supabase/functions/generate-quote/index.ts`.
 - Quotes live in `seed.sql` (local only) and `migrations/20261210020000_more_quotes.sql` (100 Shakespeare lines, 50 house jokes, 50 affirmations; ships with `db push`). Keep sourced quotes public-domain and well-attested.
