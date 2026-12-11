@@ -8,7 +8,7 @@ A single-page quote of the day on Supabase, with a "Write me one" button that as
 | New quote at 00:00 UTC (plus a lazy pick on first visit) | migration, `cron.schedule` | pg_cron |
 | Live ♥ counter for everyone on the page | `index.html` | Realtime |
 | Vote on any quote (Top 10 / Shuffle), counts live | `20261210010000_votes.sql`, `index.html` | RPC, Realtime |
-| Original quote from Claude (`anthropic/claude-opus-5-5` via the Opper gateway, low effort, capped per day) | `supabase/functions/generate-quote/` | Edge Functions + secrets |
+| Original quote from Claude (`anthropic/claude-opus-5-5` via the Opper gateway, low effort, capped per day; each one is saved to `quotes` as author "Claude") | `supabase/functions/generate-quote/` | Edge Functions + secrets |
 | The page | `index.html` (no build step) | supabase-js from esm.sh |
 
 ## Run it locally (needs Docker)
@@ -53,6 +53,5 @@ Then set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `index.html` to the hosted va
 
 ## Ideas if there's time
 
-- Save the best generated quotes into `quotes` so they can become a future quote of the day.
 - Sign in with a magic link so people can submit quotes into a moderation queue.
 - Make a share-card PNG from an Edge Function.

@@ -1,5 +1,5 @@
-// POST { theme?: string } -> { body: string, author: "Claude" }
-// Writes one original quote with Claude via the Opper gateway. Capped per UTC day so a public page can't run up the bill.
+// POST { theme?: string } -> { id: number | null, body: string, author: "Claude" }
+// Writes one original quote with Claude via the Opper gateway and saves it to quotes. Capped per UTC day so a public page can't run up the bill.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DAILY_CAP = Number(Deno.env.get("QOTD_DAILY_CAP") ?? "300");
@@ -57,5 +57,9 @@ Deno.serve(async (req) => {
   if (choice?.finish_reason === "content_filter") return json({ error: "Claude passed on that theme. Try another." }, 422);
   const body = String(choice?.message?.content ?? "").trim().replace(/^["“]|["”]$/g, "");
   if (!body) return json({ error: "empty reply" }, 502);
-  return json({ body, author: "Claude" });
+
+  // Keep every generated quote so it can be voted on and picked as a future quote of the day.
+  const { data: saved, error: saveErr } = await db.from("quotes").insert({ body, author: "Claude" }).select("id").single();
+  if (saveErr) console.error("save quote", saveErr.message); // still show the quote; it just isn't kept
+  return json({ id: saved?.id ?? null, body, author: "Claude" });
 });
