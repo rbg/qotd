@@ -3,6 +3,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DAILY_CAP = Number(Deno.env.get("QOTD_DAILY_CAP") ?? "300");
+const IP_DAILY_CAP = Number(Deno.env.get("QOTD_IP_DAILY_CAP") ?? "5");
+const SALT = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!; // secret, so stored hashes can't be reversed by guessing IPs
 const OPPER_MODEL = Deno.env.get("OPPER_MODEL") ?? "anthropic/claude-opus-5-5";
 const OPPER_URL = "https://api.opper.ai/v3/compat/chat/completions";
 const cors = {
@@ -29,6 +31,15 @@ Deno.serve(async (req) => {
   const { theme } = await req.json().catch(() => ({}));
   // Trust boundary: theme goes into the prompt, so keep it short and plain.
   const topic = typeof theme === "string" ? theme.replace(/[^\p{L}\p{N} ,'-]/gu, "").trim().slice(0, 60) : "";
+
+  // Per-visitor cap. Only a salted hash of the IP is stored.
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
+  if (!ip) return json({ error: "can't identify caller" }, 400);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SALT + ip));
+  const ipHash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  const { data: ipOk, error: ipErr } = await db.rpc("claim_ip_generation", { ip_hash: ipHash, cap: IP_DAILY_CAP });
+  if (ipErr) return json({ error: "usage check failed" }, 500);
+  if (!ipOk) return json({ error: `That's your ${IP_DAILY_CAP} quotes for today — come back tomorrow.` }, 429);
 
   const { data: allowed, error } = await db.rpc("claim_generation", { cap: DAILY_CAP });
   if (error) return json({ error: "usage check failed" }, 500);

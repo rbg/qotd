@@ -138,22 +138,23 @@
       ? await sb.from("quotes").select("id, body, author, votes").order("votes", { ascending: false }).order("id").limit(10)
       : await sb.rpc("random_quotes", { n: 10 });
     if (error) return status("Couldn't load quotes to vote on.");
-    $("list").replaceChildren(...data.map((q) => {
-      const li = document.createElement("li");
-      const text = document.createElement("div");
-      const body = document.createElement("q");
-      const who = document.createElement("small");
-      const btn = document.createElement("button");
-      body.textContent = q.body;
-      who.textContent = q.author;
-      btn.dataset.id = q.id;
-      btn.textContent = `▲ ${q.votes}`;
-      btn.disabled = voted.has(q.id);
-      btn.setAttribute("aria-label", `Vote for: ${q.body}`);
-      text.append(body, who);
-      li.append(text, btn);
-      return li;
-    }));
+    $("list").replaceChildren(...data.map(row));
+  };
+  const row = (q) => {
+    const li = document.createElement("li");
+    const text = document.createElement("div");
+    const body = document.createElement("q");
+    const who = document.createElement("small");
+    const btn = document.createElement("button");
+    body.textContent = q.body;
+    who.textContent = q.author;
+    btn.dataset.id = q.id;
+    btn.textContent = `▲ ${q.votes}`;
+    btn.disabled = voted.has(q.id);
+    btn.setAttribute("aria-label", `Vote for: ${q.body}`);
+    text.append(body, who);
+    li.append(text, btn);
+    return li;
   };
   const setMode = (m) => {
     mode = m;
@@ -195,6 +196,11 @@
     }
     status("");
     show(data, true);
+    // New quote goes on top of the vote list so it can be voted on right away.
+    if (data.id) {
+      $("list").querySelector(`button[data-id="${data.id}"]`)?.closest("li").remove();
+      $("list").prepend(row({ ...data, votes: 0 }));
+    }
   };
 </script>
 </body>

@@ -48,6 +48,7 @@ Then set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `index.html` to the hosted va
 
 - `OPPER_MODEL` (function secret, default `anthropic/claude-opus-5-5`): any model id from Opper's catalog.
 - `QOTD_DAILY_CAP` (function secret, default 300): the maximum number of Claude generations per UTC day for the whole site.
+- `QOTD_IP_DAILY_CAP` (function secret, default 5): generations per visitor IP per UTC day. Only a salted SHA-256 of the IP is stored (`gen_ip_usage`).
 - Claude's voice lives in `SYSTEM` in `supabase/functions/generate-quote/index.ts`.
 - Quotes live in `seed.sql` (local only) and `migrations/20261210020000_more_quotes.sql` (100 Shakespeare lines, 50 house jokes, 50 affirmations; ships with `db push`). Keep sourced quotes public-domain and well-attested.
 
