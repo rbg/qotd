@@ -47,9 +47,9 @@
   .heart { color: var(--accent); }
   .status { min-height: 1.5em; margin-top: 1rem; color: var(--muted); font-size: 14px; }
   .fading { opacity: 0; }
-  footer { margin-top: 3rem; color: var(--muted); font-size: 13px; }
-  footer a { color: inherit; text-underline-offset: 3px; }
-  footer a:hover { color: var(--accent); }
+  .powered { display: inline-flex; align-items: center; gap: .4rem; margin-top: .9rem; color: var(--muted); font-size: 13px; text-decoration: none; }
+  .powered:hover { color: var(--accent); }
+  .powered img { width: 16px; height: 16px; }
   .vote { margin-top: 3rem; }
   .vote header { display: flex; gap: .5rem; align-items: center; }
   .vote h2 { margin: 0 auto 0 0; font: 500 12px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
@@ -76,6 +76,13 @@
     <select id="model" aria-label="Model that writes the quote"></select>
     <button id="gen" class="primary">Write me one</button>
   </div>
+  <a class="powered" href="https://opper.ai" target="_blank" rel="noopener">
+    <picture>
+      <source srcset="img/opper-light.png" media="(prefers-color-scheme: dark)">
+      <img src="img/opper-dark.png" alt="" width="16" height="16">
+    </picture>
+    Powered by Opper.ai
+  </a>
   <div class="status" id="status" role="status"></div>
   <section class="vote" aria-labelledby="vote-h">
     <header>
@@ -85,7 +92,6 @@
     </header>
     <ol id="list"></ol>
   </section>
-  <footer>Generated quotes powered by <a href="https://opper.ai" target="_blank" rel="noopener">Opper.ai</a></footer>
 </main>
 
 <script type="module">
