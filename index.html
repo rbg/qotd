@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quote of the Day</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;1,9..144,300&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1d1a16; --muted: #6b645a; --paper: #f6f1e7; --accent: #b4532a; --line: #e2d9c8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #f1ebe0; --muted: #a39a8c; --paper: #16140f; --accent: #e08a5f; --line: #2d2922; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 6vh 6vw;
+    background: radial-gradient(1200px 600px at 20% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent), var(--paper);
+    color: var(--ink); font: 400 16px/1.5 Inter, system-ui, sans-serif;
+  }
+  main { width: min(760px, 100%); }
+  .date { color: var(--muted); letter-spacing: .14em; text-transform: uppercase; font-size: 12px; }
+  figure { margin: 2.2rem 0 2.6rem; }
+  blockquote {
+    margin: 0; font: italic 300 clamp(1.8rem, 4.6vw, 3.2rem)/1.18 Fraunces, Georgia, serif;
+    text-wrap: balance; transition: opacity .5s ease;
+  }
+  blockquote::before { content: "“"; color: var(--accent); margin-left: -.45em; }
+  blockquote::after  { content: "”"; color: var(--accent); }
+  figcaption { margin-top: 1.4rem; color: var(--muted); font-size: 15px; }
+  figcaption::before { content: "— "; }
+  .badge { margin-left: .5rem; padding: 2px 8px; border: 1px solid var(--line); border-radius: 99px; font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding-top: 1.6rem; border-top: 1px solid var(--line); }
+  button, input {
+    font: inherit; color: inherit; background: transparent; border: 1px solid var(--line);
+    border-radius: 99px; padding: .6rem 1.1rem;
+  }
+  button { cursor: pointer; transition: border-color .2s, transform .1s; }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  input { flex: 1; min-width: 12rem; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .heart { color: var(--accent); }
+  .status { min-height: 1.5em; margin-top: 1rem; color: var(--muted); font-size: 14px; }
+  .fading { opacity: 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="date" id="date"></div>
+  <figure>
+    <blockquote id="quote">Loading today's quote…</blockquote>
+    <figcaption><span id="author"></span><span class="badge" id="badge" hidden>written by Claude</span></figcaption>
+  </figure>
+  <div class="row">
+    <button id="like" aria-label="Like today's quote"><span class="heart">♥</span> <span id="likes">0</span></button>
+    <button id="back" hidden>Back to today's quote</button>
+    <input id="theme" maxlength="60" placeholder="A theme for Claude… (optional)" aria-label="Theme for a generated quote">
+    <button id="gen" class="primary">Write me one</button>
+  </div>
+  <div class="status" id="status" role="status"></div>
+</main>
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+  // Fill these from `supabase status` (local) or Project Settings → API (hosted). The anon key is public by design.
+  const SUPABASE_URL = "http://127.0.0.1:54321";
+  const SUPABASE_ANON_KEY = "REPLACE_WITH_ANON_KEY";
+  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const $ = (id) => document.getElementById(id);
+  const status = (t) => ($("status").textContent = t);
+  let today = null;
+
+  const show = ({ body, author }, ai = false) => {
+    $("quote").classList.add("fading");
+    setTimeout(() => {
+      $("quote").textContent = body;
+      $("author").textContent = author;
+      $("badge").hidden = !ai;
+      $("back").hidden = !ai;
+      $("like").hidden = ai; // likes count today's quote only
+      $("quote").classList.remove("fading");
+    }, 250);
+  };
+
+  $("date").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+
+  const { data, error } = await sb.rpc("today");
+  if (error || !data?.length) {
+    status("Couldn't load today's quote. Is Supabase running and the anon key set?");
+  } else {
+    today = data[0];
+    show(today);
+    $("likes").textContent = today.likes;
+    // Everyone's likes show up live.
+    sb.channel("likes")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "daily_pick", filter: `day=eq.${today.day}` },
+          (p) => ($("likes").textContent = p.new.likes))
+      .subscribe();
+  }
+
+  $("like").onclick = async () => {
+    if (localStorage.getItem("liked") === today?.day) return status("You already loved this one today.");
+    const { data: n, error } = await sb.rpc("like_today");
+    if (error) return status("Like didn't go through.");
+    localStorage.setItem("liked", today.day);
+    $("likes").textContent = n;
+  };
+
+  $("back").onclick = () => today && show(today);
+
+  $("gen").onclick = async () => {
+    $("gen").disabled = true;
+    status("Claude is thinking…");
+    const { data, error } = await sb.functions.invoke("generate-quote", { body: { theme: $("theme").value } });
+    $("gen").disabled = false;
+    if (error) {
+      const msg = await error.context?.json?.().then((j) => j.error).catch(() => null);
+      return status(msg ?? "Couldn't reach Claude right now.");
+    }
+    status("");
+    show(data, true);
+  };
+</script>
+</body>
+</html>
