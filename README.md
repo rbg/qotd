@@ -9,7 +9,7 @@ A quote of the day you can vote on. A new quote is picked every midnight from 25
 ## Features
 
 - **Quote of the day** picked at 00:00 UTC by pg_cron (lazily on first visit too), no repeats within 90 days, with a live ♥ counter.
-- **Voting** on every quote: Top 10 and Shuffle tabs, one vote per quote per browser, counts update live for everyone.
+- **Voting** on every quote: Top 10, Shuffle and All tabs (All lists every quote to scroll through), one vote per quote per browser, counts update live for everyone.
 - **Write me one**: pick one of six cheap models (Claude Haiku 5.5, GPT-6 Luna, Gemini Flash Lite, gpt-oss-120b, Mistral Small 4, DeepSeek V4.1 Flash) via the [Opper.ai](https://opper.ai) gateway. Optional theme. A random theme plus the newest quotes go into the prompt so it doesn't repeat itself. New quotes land on top of the vote list.
 - **Cost guards**: per-visitor-IP daily cap (only a salted hash of the IP is stored), a site-wide daily cap, and a server-side model allowlist so nobody can pick an expensive model.
 - **Admin**: open `?admin`, enter the token once, then ★ any quote to make it today's quote, live for everyone.
@@ -21,6 +21,7 @@ A quote of the day you can vote on. A new quote is picked every midnight from 25
 | Quotes, votes, today's pick, likes, usage caps, admin token hash | `supabase/migrations/` | Postgres, RLS, RPC functions |
 | New quote at 00:00 UTC | `20261210000000_qotd.sql` (`cron.schedule`) | pg_cron |
 | Live ♥ counter, live vote counts, live promote | `index.html` | Realtime |
+| Browse all quotes | `index.html` (`quotes` select; RLS allows reads) | PostgREST |
 | Quote writer: model allowlist, caps, Opper call, save | `supabase/functions/generate-quote/` | Edge Functions + secrets |
 | The page | `index.html` (one file, no build step), hosted on Vercel | supabase-js from esm.sh |
 
