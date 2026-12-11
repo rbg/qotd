@@ -99,6 +99,7 @@
       <h2 id="vote-h">Vote for your favorites</h2>
       <button id="tab-top" aria-pressed="true">Top 10</button>
       <button id="tab-rand" aria-pressed="false">Shuffle</button>
+      <button id="tab-all" aria-pressed="false">All</button>
     </header>
     <ol id="list"></ol>
   </section>
@@ -168,8 +169,9 @@
   const voted = new Set(JSON.parse(localStorage.getItem("voted") ?? "[]"));
   let mode = "top";
   const loadList = async () => {
-    const { data, error } = mode === "top"
-      ? await sb.from("quotes").select("id, body, author, votes").order("votes", { ascending: false }).order("id").limit(10)
+    const quotes = sb.from("quotes").select("id, body, author, votes");
+    const { data, error } = mode === "top" ? await quotes.order("votes", { ascending: false }).order("id").limit(10)
+      : mode === "all" ? await quotes.order("id") // ~265 rows; shortcut: one request, add paging past ~1000 (PostgREST's row cap)
       : await sb.rpc("random_quotes", { n: 10 });
     if (error) return status("Couldn't load quotes to vote on.");
     $("list").replaceChildren(...data.map(row));
@@ -202,10 +204,12 @@
     mode = m;
     $("tab-top").setAttribute("aria-pressed", m === "top");
     $("tab-rand").setAttribute("aria-pressed", m === "rand");
+    $("tab-all").setAttribute("aria-pressed", m === "all");
     loadList();
   };
   $("tab-top").onclick = () => setMode("top");
   $("tab-rand").onclick = () => setMode("rand");
+  $("tab-all").onclick = () => setMode("all");
   $("list").onclick = async (e) => {
     const star = e.target.closest("button[data-promote]");
     if (star) {
