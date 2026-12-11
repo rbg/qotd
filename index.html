@@ -32,7 +32,7 @@
   figcaption::before { content: "— "; }
   .badge { margin-left: .5rem; padding: 2px 8px; border: 1px solid var(--line); border-radius: 99px; font-size: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding-top: 1.6rem; border-top: 1px solid var(--line); }
-  button, input {
+  button, input, select {
     font: inherit; color: inherit; background: transparent; border: 1px solid var(--line);
     border-radius: 99px; padding: .6rem 1.1rem;
   }
@@ -42,7 +42,8 @@
   button:disabled { opacity: .5; cursor: wait; }
   .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   input { flex: 1; min-width: 12rem; }
-  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  select { cursor: pointer; }
+  input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .heart { color: var(--accent); }
   .status { min-height: 1.5em; margin-top: 1rem; color: var(--muted); font-size: 14px; }
   .fading { opacity: 0; }
@@ -63,12 +64,13 @@
   <div class="date" id="date"></div>
   <figure>
     <blockquote id="quote">Loading today's quote…</blockquote>
-    <figcaption><span id="author"></span><span class="badge" id="badge" hidden>written by Claude</span></figcaption>
+    <figcaption><span id="author"></span><span class="badge" id="badge" hidden>written by AI</span></figcaption>
   </figure>
   <div class="row">
     <button id="like" aria-label="Like today's quote"><span class="heart">♥</span> <span id="likes">0</span></button>
     <button id="back" hidden>Back to today's quote</button>
-    <input id="theme" maxlength="60" placeholder="A theme for Claude… (optional)" aria-label="Theme for a generated quote">
+    <input id="theme" maxlength="60" placeholder="A theme… (optional)" aria-label="Theme for a generated quote">
+    <select id="model" aria-label="Model that writes the quote"></select>
     <button id="gen" class="primary">Write me one</button>
   </div>
   <div class="status" id="status" role="status"></div>
@@ -108,6 +110,12 @@
 
   $("date").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
+  const reloadToday = async () => {
+    const { data } = await sb.rpc("today");
+    if (data?.[0] && data[0].body !== today?.body) { today = data[0]; show(today); }
+    if (data?.[0]) $("likes").textContent = data[0].likes;
+  };
+
   const { data, error } = await sb.rpc("today");
   if (error || !data?.length) {
     status("Couldn't load today's quote. Is Supabase running and the anon key set?");
@@ -118,7 +126,8 @@
     // Everyone's likes show up live.
     sb.channel("likes")
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "daily_pick", filter: `day=eq.${today.day}` },
-          (p) => ($("likes").textContent = p.new.likes))
+          // likes only drop to 0 when an admin promotes a new quote, so that's the cue to reload it.
+          (p) => (p.new.likes === 0 ? reloadToday() : ($("likes").textContent = p.new.likes)))
       .subscribe();
   }
 
@@ -129,6 +138,11 @@
     localStorage.setItem("liked", today.day);
     $("likes").textContent = n;
   };
+
+  // Admin: open the page with ?admin, enter the token once; it stays in this browser.
+  const admin = new URLSearchParams(location.search).has("admin");
+  if (admin && !localStorage.getItem("adminToken")) localStorage.setItem("adminToken", prompt("Admin token") ?? "");
+  const adminToken = admin ? localStorage.getItem("adminToken") : null;
 
   // Voting: one vote per quote per browser (localStorage); counts update live for everyone.
   const voted = new Set(JSON.parse(localStorage.getItem("voted") ?? "[]"));
@@ -154,6 +168,14 @@
     btn.setAttribute("aria-label", `Vote for: ${q.body}`);
     text.append(body, who);
     li.append(text, btn);
+    if (adminToken) {
+      const star = document.createElement("button");
+      star.dataset.promote = q.id;
+      star.textContent = "★";
+      star.title = "Make this today's quote";
+      star.setAttribute("aria-label", `Make today's quote: ${q.body}`);
+      li.append(star);
+    }
     return li;
   };
   const setMode = (m) => {
@@ -165,6 +187,17 @@
   $("tab-top").onclick = () => setMode("top");
   $("tab-rand").onclick = () => setMode("rand");
   $("list").onclick = async (e) => {
+    const star = e.target.closest("button[data-promote]");
+    if (star) {
+      const { error } = await sb.rpc("promote_quote", { qid: Number(star.dataset.promote), token: adminToken });
+      if (error?.code === "42501") {
+        localStorage.removeItem("adminToken");
+        return status("Admin token rejected. Reload with ?admin to enter it again.");
+      }
+      if (error) return status("Couldn't promote that quote.");
+      status("Promoted to today's quote.");
+      return reloadToday();
+    }
     const btn = e.target.closest("button[data-id]");
     if (!btn || btn.disabled) return;
     const id = Number(btn.dataset.id);
@@ -183,16 +216,21 @@
     .subscribe();
   loadList();
 
+  // Model picker: the function serves its own allowlist; first entry is the default.
+  sb.functions.invoke("generate-quote", { method: "GET" }).then(({ data }) =>
+    $("model").replaceChildren(...(data ?? []).map((m) => new Option(m.label, m.id))));
+
   $("back").onclick = () => today && show(today);
 
   $("gen").onclick = async () => {
     $("gen").disabled = true;
-    status("Claude is thinking…");
-    const { data, error } = await sb.functions.invoke("generate-quote", { body: { theme: $("theme").value } });
+    status(`${$("model").selectedOptions[0]?.text ?? "The model"} is thinking…`);
+    const body = { theme: $("theme").value, ...($("model").value && { model: $("model").value }) };
+    const { data, error } = await sb.functions.invoke("generate-quote", { body });
     $("gen").disabled = false;
     if (error) {
       const msg = await error.context?.json?.().then((j) => j.error).catch(() => null);
-      return status(msg ?? "Couldn't reach Claude right now.");
+      return status(msg ?? "Couldn't reach the quote writer right now.");
     }
     status("");
     show(data, true);
